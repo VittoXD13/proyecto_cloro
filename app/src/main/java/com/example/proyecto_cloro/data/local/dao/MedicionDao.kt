@@ -2,6 +2,7 @@ package com.example.proyecto_cloro.data.local.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.example.proyecto_cloro.data.local.entity.MedicionEntity
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,9 @@ interface MedicionDao {
 
     @Insert
     suspend fun insertar(medicion: MedicionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarDesdeApi(mediciones: List<MedicionEntity>)
 
     @Query("SELECT * FROM mediciones ORDER BY id DESC")
     fun obtenerTodas(): Flow<List<MedicionEntity>>

@@ -102,7 +102,7 @@ fun PantallaInicio(mediciones: List<Medicion>, granjasPermitidas: Set<String>) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-        Text("Fuente: simulación local de API; actualización automática cada 5 minutos.",
+        Text("Datos recibidos del backend; actualización automática cada 5 minutos.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
         Text("Indicadores generales", style = MaterialTheme.typography.titleLarge)
@@ -180,7 +180,7 @@ fun PantallaMediciones(
         ) {
             item {
                 Text(
-                    "Las lecturas de demostración se actualizan automáticamente cada 5 minutos.",
+                    "Las mediciones del servidor se actualizan automáticamente cada 5 minutos.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )

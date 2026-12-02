@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.proyecto_cloro.data.local.BaseDatosCloro
-import com.example.proyecto_cloro.data.remote.ApiMedicionesSimulada
+import com.example.proyecto_cloro.data.remote.TokenApi
 import com.example.proyecto_cloro.data.repository.MedicionRepository
 import com.example.proyecto_cloro.domain.estado.obtenerEstado
 import com.example.proyecto_cloro.domain.model.AccionCorrectiva
@@ -13,24 +13,31 @@ import com.example.proyecto_cloro.domain.model.PuntoControl
 import com.example.proyecto_cloro.domain.model.RolUsuario
 import com.example.proyecto_cloro.domain.model.SesionDemo
 import com.example.proyecto_cloro.notifications.NotificacionHelper
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
 
 class MedicionViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = MedicionRepository(
         BaseDatosCloro.obtenerInstancia(application)
     )
-    private val apiSimulada = ApiMedicionesSimulada()
     private var sesionActual: SesionDemo? = null
+    private var sincronizacionJob: Job? = null
+    private var ultimoIdSincronizado: Int? = null
+    private val _errorMensaje = MutableStateFlow<String?>(null)
+    val errorMensaje: StateFlow<String?> = _errorMensaje.asStateFlow()
 
-    val mediciones = repository.mediciones.flowOn(Dispatchers.Default).stateIn(
+    val mediciones = repository.mediciones.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
@@ -46,37 +53,57 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
         initialValue = emptyList()
     )
 
-    init {
-        viewModelScope.launch {
-            repository.inicializarCatalogo()
+    fun iniciarSesion(sesion: SesionDemo) {
+        sesionActual = sesion
+        TokenApi.actualizar(sesion.token)
+        ultimoIdSincronizado = null
+        sincronizacionJob?.cancel()
+        sincronizacionJob = viewModelScope.launch {
             while (isActive) {
-                val puntosDisponibles = repository.puntos.first()
-                apiSimulada.consultarMediciones(puntosDisponibles).forEach { respuesta ->
-                    repository.guardarRespuestaSimulada(respuesta)
-                    if (
-                        obtenerEstado(respuesta.cloro) == "CRÍTICO" &&
-                        respuesta.granja in sesionActual?.granjasAsignadas.orEmpty()
-                    ) {
-                        NotificacionHelper.mostrarAlertaCloro(
-                            context = getApplication<Application>().applicationContext,
-                            granja = respuesta.granja,
-                            punto = respuesta.punto,
-                            cloro = respuesta.cloro,
-                            estado = "CRÍTICO"
-                        )
+                try {
+                    val medicionesRemotas = repository.sincronizarDesdeServidor()
+                    val idAnterior = ultimoIdSincronizado
+                    if (idAnterior != null) {
+                        medicionesRemotas
+                            .filter {
+                                it.id > idAnterior &&
+                                    it.granja in sesion.granjasAsignadas &&
+                                    obtenerEstado(it.cloro) == "CRÍTICO"
+                            }
+                            .forEach {
+                                NotificacionHelper.mostrarAlertaCloro(
+                                    context = getApplication<Application>().applicationContext,
+                                    granja = it.granja,
+                                    punto = it.punto,
+                                    cloro = it.cloro,
+                                    estado = obtenerEstado(it.cloro)
+                                )
+                            }
                     }
+                    medicionesRemotas.maxOfOrNull { it.id }?.let { idMaximo ->
+                        ultimoIdSincronizado = maxOf(ultimoIdSincronizado ?: idMaximo, idMaximo)
+                    }
+                    _errorMensaje.value = null
+                } catch (error: HttpException) {
+                    informarError(error)
+                } catch (error: IOException) {
+                    informarError(error)
                 }
                 delay(5 * 60 * 1000L)
             }
         }
     }
 
-    fun iniciarSesion(sesion: SesionDemo) {
-        sesionActual = sesion
+    fun cerrarSesion() {
+        sincronizacionJob?.cancel()
+        sincronizacionJob = null
+        sesionActual = null
+        ultimoIdSincronizado = null
+        TokenApi.limpiar()
     }
 
-    fun cerrarSesion() {
-        sesionActual = null
+    fun limpiarError() {
+        _errorMensaje.value = null
     }
 
     fun guardar(medicion: Medicion, alCompletar: () -> Unit = {}) {
@@ -85,14 +112,11 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
             sesion?.rol == RolUsuario.OPERARIO &&
                 medicion.granja in sesion.granjasAsignadas
         ) { "La sesión no tiene permiso para registrar mediciones en esta granja." }
-        viewModelScope.launch {
-            repository.guardarMedicion(medicion)
-
+        ejecutarOperacion(onSuccess = {
             val estado = obtenerEstado(medicion.cloro)
             if (estado != "NORMAL") {
-                val context = getApplication<Application>().applicationContext
                 NotificacionHelper.mostrarAlertaCloro(
-                    context = context,
+                    context = getApplication<Application>().applicationContext,
                     granja = medicion.granja,
                     punto = medicion.punto,
                     cloro = medicion.cloro,
@@ -100,6 +124,9 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
                 )
             }
             alCompletar()
+        }) {
+            val id = repository.guardarMedicion(medicion)
+            ultimoIdSincronizado = maxOf(ultimoIdSincronizado ?: id, id)
         }
     }
 
@@ -109,8 +136,11 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
             sesion?.rol == RolUsuario.SUPERVISOR &&
                 punto.granja in sesion.granjasAsignadas
         ) { "La sesión no tiene permiso para administrar este punto." }
-        viewModelScope.launch {
-            alCompletar(repository.agregarPunto(punto))
+        ejecutarOperacion(
+            onSuccess = { alCompletar(true) },
+            onFailure = { alCompletar(false) }
+        ) {
+            repository.agregarPunto(punto)
         }
     }
 
@@ -121,9 +151,8 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
             sesion?.rol in setOf(RolUsuario.OPERARIO, RolUsuario.SUPERVISOR) &&
                 medicion?.granja in sesion?.granjasAsignadas.orEmpty()
         ) { "La sesión no tiene permiso para registrar esta acción correctiva." }
-        viewModelScope.launch {
+        ejecutarOperacion(onSuccess = alCompletar) {
             repository.guardarAccion(accion)
-            alCompletar()
         }
     }
 
@@ -150,8 +179,42 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
         check(lecturaMasReciente?.let { obtenerEstado(it.cloro) == "NORMAL" } == true) {
             "Se necesita una medición normal posterior a la acción correctiva para cerrar la alerta."
         }
-        viewModelScope.launch {
+        ejecutarOperacion {
             repository.cerrarAccion(medicionId, fechaCierre, validador)
         }
+    }
+
+    private fun ejecutarOperacion(
+        onSuccess: () -> Unit = {},
+        onFailure: () -> Unit = {},
+        operation: suspend () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                operation()
+                _errorMensaje.value = null
+                onSuccess()
+            } catch (error: HttpException) {
+                informarError(error)
+                onFailure()
+            } catch (error: IOException) {
+                informarError(error)
+                onFailure()
+            }
+        }
+    }
+
+    private fun informarError(error: HttpException) {
+        _errorMensaje.value = when (error.code()) {
+            401 -> "La sesión venció. Inicia sesión de nuevo."
+            403 -> "Tu cuenta no tiene permisos para realizar esta acción."
+            404 -> "No se encontró el registro solicitado."
+            409 -> "El backend rechazó el cambio por un conflicto con los datos actuales."
+            else -> "Error del backend (${error.code()}). Intenta nuevamente."
+        }
+    }
+
+    private fun informarError(error: IOException) {
+        _errorMensaje.value = "No se pudo conectar con el backend. Los datos locales siguen disponibles."
     }
 }

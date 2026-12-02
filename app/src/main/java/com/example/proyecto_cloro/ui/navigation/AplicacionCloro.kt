@@ -1,14 +1,18 @@
 package com.example.proyecto_cloro.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +54,7 @@ fun AplicacionCloro() {
     val mediciones by viewModel.mediciones.collectAsStateWithLifecycle()
     val puntos by viewModel.puntos.collectAsStateWithLifecycle()
     val acciones by viewModel.acciones.collectAsStateWithLifecycle()
+    val errorMensaje by viewModel.errorMensaje.collectAsStateWithLifecycle()
     var sesion by remember { mutableStateOf<SesionDemo?>(null) }
     val rolSesion = sesion?.rol ?: RolUsuario.OPERARIO
     val granjasPermitidas = sesion?.granjasAsignadas.orEmpty()
@@ -82,6 +87,27 @@ fun AplicacionCloro() {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                errorMensaje?.let { mensaje ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text(
+                                mensaje,
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            TextButton(onClick = viewModel::limpiarError) {
+                                Text("Cerrar")
+                            }
+                        }
+                    }
+                }
+            },
             bottomBar = {
                 if (rutaActual != null && rutaActual != "login") {
                     NavigationBar(

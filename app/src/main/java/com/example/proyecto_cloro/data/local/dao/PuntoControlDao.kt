@@ -14,4 +14,7 @@ interface PuntoControlDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertar(punto: PuntoControlEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarDesdeApi(puntos: List<PuntoControlEntity>)
 }

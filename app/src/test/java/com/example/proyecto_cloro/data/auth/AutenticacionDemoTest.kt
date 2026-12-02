@@ -1,30 +1,26 @@
 package com.example.proyecto_cloro.data.auth
 
+import com.example.proyecto_cloro.data.model.InicioSesionRespuesta
+import com.example.proyecto_cloro.domain.model.RolUsuario
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.example.proyecto_cloro.domain.model.RolUsuario
 
 class AutenticacionDemoTest {
     @Test
-    fun autenticaCuentaDePruebaYAsignaRolSinSeleccionarloEnPantalla() {
-        val resultado = AutenticacionDemo.iniciarSesion(
-            "supervisor1@demo.cloro",
-            AutenticacionDemo.CLAVE_DEMO
+    fun convierteLaRespuestaRemotaEnUnaSesionConRolYToken() {
+        val sesion = AutenticacionDemo.crearSesion(
+            InicioSesionRespuesta(
+                token = "token-de-prueba",
+                correo = "supervisor1@demo.cloro",
+                rol = "SUPERVISOR",
+                granjas = setOf("Granja 1")
+            )
         )
 
-        assertTrue(resultado is ResultadoInicioSesion.Exitoso)
-        assertEquals(
-            RolUsuario.SUPERVISOR,
-            (resultado as ResultadoInicioSesion.Exitoso).sesion.rol
-        )
-    }
-
-    @Test
-    fun rechazaCredencialesIncorrectas() {
-        assertEquals(
-            ResultadoInicioSesion.CredencialesInvalidas,
-            AutenticacionDemo.iniciarSesion("operario1@demo.cloro", "incorrecta")
-        )
+        assertEquals(RolUsuario.SUPERVISOR, sesion.rol)
+        assertEquals(setOf("Granja 1"), sesion.granjasAsignadas)
+        assertEquals("token-de-prueba", sesion.token)
+        assertTrue(sesion.rol.puedeAdministrarCatalogo)
     }
 }

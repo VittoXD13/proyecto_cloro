@@ -1,6 +1,8 @@
 package com.example.proyecto_cloro.data.local.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import com.example.proyecto_cloro.data.local.entity.AccionCorrectivaEntity
@@ -13,6 +15,9 @@ interface AccionCorrectivaDao {
 
     @Upsert
     suspend fun guardar(accion: AccionCorrectivaEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarDesdeApi(acciones: List<AccionCorrectivaEntity>)
 
     @Query(
         """

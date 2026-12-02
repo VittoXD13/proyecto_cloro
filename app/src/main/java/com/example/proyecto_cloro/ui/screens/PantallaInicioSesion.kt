@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -25,12 +26,16 @@ import com.example.proyecto_cloro.data.auth.AutenticacionDemo
 import com.example.proyecto_cloro.data.auth.ResultadoInicioSesion
 import com.example.proyecto_cloro.domain.model.SesionDemo
 import com.example.proyecto_cloro.domain.validation.validarInicioSesion
+import kotlinx.coroutines.launch
 
 @Composable
 fun PantallaInicioSesion(onIniciarSesion: (SesionDemo) -> Unit) {
+    val scope = rememberCoroutineScope()
     var correo by remember { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
     var credencialesInvalidas by remember { mutableStateOf(false) }
+    var errorConexion by remember { mutableStateOf<String?>(null) }
+    var cargando by remember { mutableStateOf(false) }
     var mostrarErrores by remember { mutableStateOf(false) }
     val validacion = validarInicioSesion(correo, clave)
     val errorCorreoVisible = validacion.errorCorreo.takeIf { mostrarErrores }
@@ -45,7 +50,7 @@ fun PantallaInicioSesion(onIniciarSesion: (SesionDemo) -> Unit) {
     ) {
         Text("Iniciar sesión", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Acceso demostrativo con cuentas ficticias y permisos por rol.",
+            "Inicia sesión con tu cuenta asignada por el backend.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp, bottom = 20.dp)
         )
@@ -54,6 +59,7 @@ fun PantallaInicioSesion(onIniciarSesion: (SesionDemo) -> Unit) {
             onValueChange = {
                 correo = it
                 credencialesInvalidas = false
+                errorConexion = null
             },
             label = { Text("Correo electrónico") },
             singleLine = true,
@@ -77,6 +83,7 @@ fun PantallaInicioSesion(onIniciarSesion: (SesionDemo) -> Unit) {
             onValueChange = {
                 clave = it
                 credencialesInvalidas = false
+                errorConexion = null
             },
             label = { Text("Contraseña") },
             singleLine = true,
@@ -109,23 +116,38 @@ fun PantallaInicioSesion(onIniciarSesion: (SesionDemo) -> Unit) {
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
+        errorConexion?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
         Button(
             onClick = {
                 mostrarErrores = true
                 credencialesInvalidas = false
                 if (validacion.esValido) {
-                    when (val resultado = AutenticacionDemo.iniciarSesion(correo, clave)) {
-                        is ResultadoInicioSesion.Exitoso -> onIniciarSesion(resultado.sesion)
-                        ResultadoInicioSesion.CredencialesInvalidas ->
-                            credencialesInvalidas = true
+                    cargando = true
+                    errorConexion = null
+                    scope.launch {
+                        when (val resultado = AutenticacionDemo.iniciarSesion(correo, clave)) {
+                            is ResultadoInicioSesion.Exitoso -> onIniciarSesion(resultado.sesion)
+                            ResultadoInicioSesion.CredencialesInvalidas ->
+                                credencialesInvalidas = true
+                            is ResultadoInicioSesion.Error ->
+                                errorConexion = resultado.mensaje
+                        }
+                        cargando = false
                     }
                 }
             },
+            enabled = !cargando,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 20.dp)
         ) {
-            Text("Ingresar")
+            Text(if (cargando) "Conectando..." else "Ingresar")
         }
     }
 }
