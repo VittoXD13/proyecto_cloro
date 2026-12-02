@@ -19,6 +19,9 @@ interface AccionCorrectivaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarDesdeApi(acciones: List<AccionCorrectivaEntity>)
 
+    @Query("DELETE FROM acciones_correctivas WHERE medicionId = :medicionId")
+    suspend fun eliminarPorMedicionId(medicionId: Int)
+
     @Query(
         """
         UPDATE acciones_correctivas

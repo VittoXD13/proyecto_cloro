@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.proyecto_cloro.domain.estado.obtenerEstado
+import com.example.proyecto_cloro.ui.components.ClimaExternoCard
 import com.example.proyecto_cloro.domain.model.AccionCorrectiva
 import com.example.proyecto_cloro.domain.model.Medicion
 import com.example.proyecto_cloro.domain.model.RolUsuario
@@ -49,9 +50,13 @@ fun PantallaAlertas(
     rol: RolUsuario,
     responsable: String,
     alGuardarAccion: (AccionCorrectiva) -> Unit,
-    alCerrarAlerta: (Int, String, String) -> Unit
+    alCerrarAlerta: (Int, String, String) -> Unit,
+    alActualizarAccion: (AccionCorrectiva, () -> Unit) -> Unit,
+    alEliminarAccion: (AccionCorrectiva, () -> Unit) -> Unit
 ) {
     var medicionSeleccionada by remember { mutableStateOf<Medicion?>(null) }
+    var accionEditando by remember { mutableStateOf<AccionCorrectiva?>(null) }
+    var accionAEliminar by remember { mutableStateOf<AccionCorrectiva?>(null) }
     val alertas = mediciones.filter {
         it.granja in granjasPermitidas && obtenerEstado(it.cloro) != "NORMAL"
     }
@@ -70,6 +75,9 @@ fun PantallaAlertas(
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item {
+                ClimaExternoCard()
+            }
             if (alertas.isEmpty()) {
                 item {
                     Text(
@@ -122,6 +130,19 @@ fun PantallaAlertas(
                             Text("Responsable: ${accion.responsable} · ${accion.fecha}")
                             Text(if (accion.cerrada) "Alerta cerrada" else "Acción pendiente de validación")
                             if (
+                                !accion.cerrada &&
+                                (rol == RolUsuario.SUPERVISOR || accion.responsable == responsable)
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { accionEditando = accion }) {
+                                        Text("Editar acción")
+                                    }
+                                    TextButton(onClick = { accionAEliminar = accion }) {
+                                        Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                            if (
                                 rol == RolUsuario.SUPERVISOR &&
                                 !accion.cerrada &&
                                 verificada
@@ -162,6 +183,86 @@ fun PantallaAlertas(
             }
         )
     }
+
+    accionEditando?.let { accion ->
+        DialogoEditarAccion(
+            accion = accion,
+            onDismiss = { accionEditando = null },
+            onGuardar = { actualizada ->
+                alActualizarAccion(actualizada) { accionEditando = null }
+            }
+        )
+    }
+
+    accionAEliminar?.let { accion ->
+        AlertDialog(
+            onDismissRequest = { accionAEliminar = null },
+            title = { Text("Eliminar acción correctiva") },
+            text = { Text("La acción pendiente se eliminará. Esta operación no se puede deshacer.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        alEliminarAccion(accion) { accionAEliminar = null }
+                    }
+                ) {
+                    Text("Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { accionAEliminar = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DialogoEditarAccion(
+    accion: AccionCorrectiva,
+    onDismiss: () -> Unit,
+    onGuardar: (AccionCorrectiva) -> Unit
+) {
+    var descripcion by remember(accion.medicionId) { mutableStateOf(accion.descripcion) }
+    var mostrarError by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar acción correctiva") },
+        text = {
+            OutlinedTextField(
+                value = descripcion,
+                onValueChange = { descripcion = it },
+                label = { Text("Acción realizada") },
+                isError = mostrarError && descripcion.isBlank(),
+                supportingText = {
+                    if (mostrarError && descripcion.isBlank()) {
+                        Text("Describe la acción realizada.")
+                    }
+                },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    mostrarError = true
+                    if (descripcion.isNotBlank()) {
+                        val fecha = SimpleDateFormat(
+                            "dd/MM/yyyy HH:mm",
+                            Locale.getDefault()
+                        ).format(Date())
+                        onGuardar(accion.copy(descripcion = descripcion.trim(), fecha = fecha))
+                    }
+                }
+            ) {
+                Text("Guardar cambios")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }
 
 @Composable

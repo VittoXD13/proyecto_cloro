@@ -130,7 +130,54 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun actualizarMedicion(medicion: Medicion, alCompletar: () -> Unit = {}) {
+        val sesion = sesionActual
+        check(
+            sesion?.rol == RolUsuario.OPERARIO &&
+                medicion.id > 0 &&
+                medicion.granja in sesion.granjasAsignadas
+        ) { "La sesión no tiene permiso para editar mediciones en esta granja." }
+        ejecutarOperacion(onSuccess = alCompletar) {
+            repository.actualizarMedicion(medicion)
+        }
+    }
+
+    fun eliminarMedicion(medicion: Medicion, alCompletar: () -> Unit = {}) {
+        val sesion = sesionActual
+        check(
+            sesion?.rol == RolUsuario.OPERARIO &&
+                medicion.id > 0 &&
+                medicion.granja in sesion.granjasAsignadas
+        ) { "La sesión no tiene permiso para eliminar mediciones en esta granja." }
+        ejecutarOperacion(onSuccess = alCompletar) {
+            repository.eliminarMedicion(medicion.id)
+        }
+    }
+
     fun agregarPunto(punto: PuntoControl, alCompletar: (Boolean) -> Unit) {
+        val sesion = sesionActual
+        check(
+            sesion?.rol == RolUsuario.SUPERVISOR &&
+                punto.granja in sesion.granjasAsignadas
+        ) { "La sesión no tiene permiso para administrar este punto." }
+        if (punto.id == 0) {
+            ejecutarOperacion(
+                onSuccess = { alCompletar(true) },
+                onFailure = { alCompletar(false) }
+            ) {
+                repository.agregarPunto(punto)
+            }
+        } else {
+            ejecutarOperacion(
+                onSuccess = { alCompletar(true) },
+                onFailure = { alCompletar(false) }
+            ) {
+                repository.actualizarPunto(punto)
+            }
+        }
+    }
+
+    fun eliminarPunto(punto: PuntoControl, alCompletar: (Boolean) -> Unit) {
         val sesion = sesionActual
         check(
             sesion?.rol == RolUsuario.SUPERVISOR &&
@@ -140,7 +187,7 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
             onSuccess = { alCompletar(true) },
             onFailure = { alCompletar(false) }
         ) {
-            repository.agregarPunto(punto)
+            repository.eliminarPunto(punto.id)
         }
     }
 
@@ -181,6 +228,36 @@ class MedicionViewModel(application: Application) : AndroidViewModel(application
         }
         ejecutarOperacion {
             repository.cerrarAccion(medicionId, fechaCierre, validador)
+        }
+    }
+
+    fun actualizarAccion(accion: AccionCorrectiva, alCompletar: () -> Unit = {}) {
+        val sesion = sesionActual
+        val medicion = mediciones.value.firstOrNull { it.id == accion.medicionId }
+        check(
+            sesion != null &&
+                sesion.rol in setOf(RolUsuario.OPERARIO, RolUsuario.SUPERVISOR) &&
+                medicion?.granja in sesion?.granjasAsignadas.orEmpty() &&
+                !accion.cerrada &&
+                (sesion.rol == RolUsuario.SUPERVISOR || accion.responsable == sesion.correo)
+        ) { "La sesión no tiene permiso para editar esta acción correctiva." }
+        ejecutarOperacion(onSuccess = alCompletar) {
+            repository.actualizarAccion(accion)
+        }
+    }
+
+    fun eliminarAccion(accion: AccionCorrectiva, alCompletar: () -> Unit = {}) {
+        val sesion = sesionActual
+        val medicion = mediciones.value.firstOrNull { it.id == accion.medicionId }
+        check(
+            sesion != null &&
+                sesion.rol in setOf(RolUsuario.OPERARIO, RolUsuario.SUPERVISOR) &&
+                medicion?.granja in sesion?.granjasAsignadas.orEmpty() &&
+                !accion.cerrada &&
+                (sesion.rol == RolUsuario.SUPERVISOR || accion.responsable == sesion.correo)
+        ) { "La sesión no tiene permiso para eliminar esta acción correctiva." }
+        ejecutarOperacion(onSuccess = alCompletar) {
+            repository.eliminarAccion(accion.medicionId)
         }
     }
 

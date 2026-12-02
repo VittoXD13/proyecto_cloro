@@ -23,4 +23,13 @@ class ValidacionInicioSesionTest {
         assertNull(resultado.errorCorreo)
         assertNull(resultado.errorClave)
     }
+
+    @Test
+    fun rechazaCorreoMalFormadoYConservaErrorIndependienteDeClave() {
+        val resultado = validarInicioSesion("no-es-correo", "clave")
+
+        assertFalse(resultado.esValido)
+        assertTrue(resultado.errorCorreo != null)
+        assertNull(resultado.errorClave)
+    }
 }

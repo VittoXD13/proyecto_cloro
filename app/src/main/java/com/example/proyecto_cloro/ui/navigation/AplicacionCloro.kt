@@ -167,10 +167,17 @@ fun AplicacionCloro() {
                     if (rolSesion.puedeRegistrarMediciones) {
                         PantallaMediciones(
                             mediciones.filter { it.granja in granjasPermitidas },
-                            puntos.filter { it.granja in granjasPermitidas }
-                        ) { medicion, completar ->
-                            viewModel.guardar(medicion, completar)
-                        }
+                            puntos.filter { it.granja in granjasPermitidas },
+                            alGuardar = { medicion, completar ->
+                                viewModel.guardar(medicion, completar)
+                            },
+                            alActualizar = { medicion, completar ->
+                                viewModel.actualizarMedicion(medicion, completar)
+                            },
+                            alEliminar = { medicion, completar ->
+                                viewModel.eliminarMedicion(medicion, completar)
+                            }
+                        )
                     } else {
                         PantallaHistorial(mediciones, granjasPermitidas)
                     }
@@ -187,7 +194,13 @@ fun AplicacionCloro() {
                             rol = rolSesion,
                             responsable = sesion?.correo.orEmpty(),
                             alGuardarAccion = { viewModel.guardarAccion(it) },
-                            alCerrarAlerta = viewModel::cerrarAccion
+                            alCerrarAlerta = viewModel::cerrarAccion,
+                            alActualizarAccion = { accion, completar ->
+                                viewModel.actualizarAccion(accion, completar)
+                            },
+                            alEliminarAccion = { accion, completar ->
+                                viewModel.eliminarAccion(accion, completar)
+                            }
                         )
                     } else {
                         PantallaHistorial(mediciones, granjasPermitidas)
@@ -209,7 +222,8 @@ fun AplicacionCloro() {
                         puntos = puntos,
                         granjasPermitidas = granjasPermitidas,
                         puedeEditar = rolSesion.puedeAdministrarCatalogo,
-                        alAgregar = viewModel::agregarPunto
+                        alGuardar = viewModel::agregarPunto,
+                        alEliminar = viewModel::eliminarPunto
                     )
                 }
                 composable("perfil") {

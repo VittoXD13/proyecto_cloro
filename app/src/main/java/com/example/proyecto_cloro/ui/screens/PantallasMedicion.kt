@@ -4,10 +4,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.Alignment
@@ -21,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -29,11 +33,13 @@ import com.example.proyecto_cloro.domain.estado.obtenerEstado
 import com.example.proyecto_cloro.domain.model.Medicion
 import com.example.proyecto_cloro.domain.model.PuntoControl
 import com.example.proyecto_cloro.ui.components.Indicador
+import com.example.proyecto_cloro.ui.components.ClimaExternoCard
 import com.example.proyecto_cloro.ui.components.FormularioMedicion
 import com.example.proyecto_cloro.ui.components.TarjetaMedicion
 import com.example.proyecto_cloro.ui.theme.Advertencia
 import com.example.proyecto_cloro.ui.theme.Critico
 import com.example.proyecto_cloro.ui.theme.Normal
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -102,6 +108,7 @@ fun PantallaInicio(mediciones: List<Medicion>, granjasPermitidas: Set<String>) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
+        ClimaExternoCard()
         Text("Datos recibidos del backend; actualización automática cada 5 minutos.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
@@ -166,18 +173,28 @@ fun PantallaInicio(mediciones: List<Medicion>, granjasPermitidas: Set<String>) {
 fun PantallaMediciones(
     mediciones: List<Medicion>,
     puntos: List<PuntoControl>,
-    alGuardar: (Medicion, () -> Unit) -> Unit
+    alGuardar: (Medicion, () -> Unit) -> Unit,
+    alActualizar: (Medicion, () -> Unit) -> Unit,
+    alEliminar: (Medicion, () -> Unit) -> Unit
 ) {
+    var medicionEnEdicion by remember { mutableStateOf<Medicion?>(null) }
+    var medicionPorEliminar by remember { mutableStateOf<Medicion?>(null) }
+    val listaState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     Column(modifier = Modifier.fillMaxSize()) {
         EncabezadoPantalla(
             "Mediciones",
             Modifier.padding(start = 20.dp, top = 20.dp, bottom = 4.dp)
         )
         LazyColumn(
+            state = listaState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                ClimaExternoCard()
+            }
             item {
                 Text(
                     "Las mediciones del servidor se actualizan automáticamente cada 5 minutos.",
@@ -186,20 +203,64 @@ fun PantallaMediciones(
                 )
             }
             item {
-                FormularioMedicion(puntos, alGuardar)
+                FormularioMedicion(
+                    puntos = puntos,
+                    alGuardar = { medicion, completar ->
+                        if (medicion.id == 0) {
+                            alGuardar(medicion, completar)
+                        } else {
+                            alActualizar(medicion) {
+                                medicionEnEdicion = null
+                                completar()
+                            }
+                        }
+                    },
+                    medicionInicial = medicionEnEdicion,
+                    alCancelarEdicion = { medicionEnEdicion = null }
+                )
             }
             item {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Text(
-                    "Puntos de control registrados",
+                    "Mediciones registradas",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
-            items(mediciones, key = { it.id }) {
-                TarjetaMedicion(it)
+            items(mediciones, key = { it.id }) { medicion ->
+                TarjetaMedicion(
+                    medicion = medicion,
+                    alEditar = {
+                        medicionEnEdicion = medicion
+                        scope.launch { listaState.animateScrollToItem(2) }
+                    },
+                    alEliminar = { medicionPorEliminar = medicion }
+                )
             }
         }
+    }
+    medicionPorEliminar?.let { medicion ->
+        AlertDialog(
+            onDismissRequest = { medicionPorEliminar = null },
+            title = { Text("Eliminar medición") },
+            text = {
+                Text("¿Eliminar la medición de ${medicion.codigoPunto} del ${medicion.fecha}?")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        alEliminar(medicion) { medicionPorEliminar = null }
+                    }
+                ) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { medicionPorEliminar = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 

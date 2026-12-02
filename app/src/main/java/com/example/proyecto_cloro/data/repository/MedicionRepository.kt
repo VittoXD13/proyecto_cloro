@@ -6,6 +6,7 @@ import com.example.proyecto_cloro.data.local.entity.MedicionEntity
 import com.example.proyecto_cloro.data.local.entity.PuntoControlEntity
 import com.example.proyecto_cloro.data.model.AccionCorrectivaRequest
 import com.example.proyecto_cloro.data.model.AccionCorrectivaRespuesta
+import com.example.proyecto_cloro.data.model.ActualizarMedicionRequest
 import com.example.proyecto_cloro.data.model.CierreAccionRequest
 import com.example.proyecto_cloro.data.model.MedicionRequest
 import com.example.proyecto_cloro.data.model.MedicionRespuesta
@@ -58,15 +59,54 @@ class MedicionRepository(database: BaseDatosCloro) {
         return respuesta.id
     }
 
+    suspend fun actualizarMedicion(medicion: Medicion) {
+        val respuesta = api.actualizarMedicion(
+            medicion.id,
+            ActualizarMedicionRequest(
+                cloro = medicion.cloro,
+                ph = medicion.ph,
+                temperatura = medicion.temperatura,
+                turbidez = medicion.turbidez,
+                fecha = medicion.fecha
+            )
+        )
+        medicionesDao.guardarDesdeApi(listOf(respuesta.toEntity()))
+    }
+
+    suspend fun eliminarMedicion(id: Int) {
+        api.eliminarMedicion(id)
+        medicionesDao.eliminarPorId(id)
+    }
+
     suspend fun agregarPunto(punto: PuntoControl): Boolean {
         val respuesta = api.crearPunto(punto.toRequest())
         puntosDao.guardarDesdeApi(listOf(respuesta.toEntity()))
         return true
     }
 
+    suspend fun actualizarPunto(punto: PuntoControl) {
+        val respuesta = api.actualizarPunto(punto.id, punto.toRequest())
+        puntosDao.guardarDesdeApi(listOf(respuesta.toEntity()))
+    }
+
+    suspend fun eliminarPunto(id: Int) {
+        api.eliminarPunto(id)
+        puntosDao.eliminarPorId(id)
+    }
+
     suspend fun guardarAccion(accion: AccionCorrectiva) {
         val respuesta = api.crearAccion(accion.toRequest())
         accionesDao.guardarDesdeApi(listOf(respuesta.toEntity()))
+    }
+
+    suspend fun actualizarAccion(accion: AccionCorrectiva) {
+        val respuesta = api.actualizarAccion(accion.medicionId, accion.toRequest())
+        accionesDao.guardarDesdeApi(listOf(respuesta.toEntity()))
+    }
+
+    suspend fun eliminarAccion(medicionId: Int) {
+        api.eliminarAccion(medicionId)
+        accionesDao.eliminarPorMedicionId(medicionId)
     }
 
     suspend fun cerrarAccion(medicionId: Int, fechaCierre: String, validador: String) {

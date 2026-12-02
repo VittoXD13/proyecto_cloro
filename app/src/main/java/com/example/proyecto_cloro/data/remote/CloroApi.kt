@@ -3,6 +3,7 @@ package com.example.proyecto_cloro.data.remote
 import com.example.proyecto_cloro.BuildConfig
 import com.example.proyecto_cloro.data.model.AccionCorrectivaRequest
 import com.example.proyecto_cloro.data.model.AccionCorrectivaRespuesta
+import com.example.proyecto_cloro.data.model.ActualizarMedicionRequest
 import com.example.proyecto_cloro.data.model.CierreAccionRequest
 import com.example.proyecto_cloro.data.model.InicioSesionRequest
 import com.example.proyecto_cloro.data.model.InicioSesionRespuesta
@@ -19,6 +20,8 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.DELETE
 import retrofit2.http.Path
 
 interface CloroApi {
@@ -31,17 +34,44 @@ interface CloroApi {
     @POST("puntos")
     suspend fun crearPunto(@Body request: PuntoControlRequest): PuntoControlRespuesta
 
+    @PUT("puntos/{id}")
+    suspend fun actualizarPunto(
+        @Path("id") id: Int,
+        @Body request: PuntoControlRequest
+    ): PuntoControlRespuesta
+
+    @DELETE("puntos/{id}")
+    suspend fun eliminarPunto(@Path("id") id: Int)
+
     @GET("mediciones")
     suspend fun obtenerMediciones(): List<MedicionRespuesta>
 
     @POST("mediciones")
     suspend fun crearMedicion(@Body request: MedicionRequest): MedicionRespuesta
 
+    @PUT("mediciones/{id}")
+    suspend fun actualizarMedicion(
+        @Path("id") id: Int,
+        @Body request: ActualizarMedicionRequest
+    ): MedicionRespuesta
+
+    @DELETE("mediciones/{id}")
+    suspend fun eliminarMedicion(@Path("id") id: Int)
+
     @GET("acciones")
     suspend fun obtenerAcciones(): List<AccionCorrectivaRespuesta>
 
     @POST("acciones")
     suspend fun crearAccion(@Body request: AccionCorrectivaRequest): AccionCorrectivaRespuesta
+
+    @PUT("acciones/{medicionId}")
+    suspend fun actualizarAccion(
+        @Path("medicionId") medicionId: Int,
+        @Body request: AccionCorrectivaRequest
+    ): AccionCorrectivaRespuesta
+
+    @DELETE("acciones/{medicionId}")
+    suspend fun eliminarAccion(@Path("medicionId") medicionId: Int)
 
     @PATCH("acciones/{medicionId}/cierre")
     suspend fun cerrarAccion(

@@ -14,7 +14,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +71,11 @@ fun Indicador(
 }
 
 @Composable
-fun TarjetaMedicion(medicion: Medicion) {
+fun TarjetaMedicion(
+    medicion: Medicion,
+    alEditar: (() -> Unit)? = null,
+    alEliminar: (() -> Unit)? = null
+) {
     val estado = obtenerEstado(medicion.cloro)
     val textoCloro = remember(medicion.cloro) {
         String.format(Locale.US, "Cloro: %.2f ppm", medicion.cloro)
@@ -150,6 +156,20 @@ fun TarjetaMedicion(medicion: Medicion) {
                     color = MaterialTheme.colorScheme.tertiary
                 )
             }
+            if (alEditar != null || alEliminar != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    alEditar?.let {
+                        TextButton(onClick = it) {
+                            Text("Editar")
+                        }
+                    }
+                    alEliminar?.let {
+                        TextButton(onClick = it) {
+                            Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -157,20 +177,45 @@ fun TarjetaMedicion(medicion: Medicion) {
 @Composable
 fun FormularioMedicion(
     puntos: List<PuntoControl>,
-    alGuardar: (Medicion, () -> Unit) -> Unit
+    alGuardar: (Medicion, () -> Unit) -> Unit,
+    medicionInicial: Medicion? = null,
+    alCancelarEdicion: () -> Unit = {}
 ) {
-    var codigoSeleccionado by remember(puntos) {
-        mutableStateOf(puntos.firstOrNull()?.codigo.orEmpty())
+    var codigoSeleccionado by remember(puntos, medicionInicial?.id) {
+        mutableStateOf(medicionInicial?.codigoPunto ?: puntos.firstOrNull()?.codigo.orEmpty())
     }
     var menuPuntosAbierto by remember { mutableStateOf(false) }
-    var nivelCloro by remember { mutableStateOf("") }
-    var phText by remember { mutableStateOf("") }
-    var tempText by remember { mutableStateOf("") }
-    var turbidezText by remember { mutableStateOf("") }
+    var nivelCloro by remember(medicionInicial?.id) {
+        mutableStateOf(medicionInicial?.cloro?.toString().orEmpty())
+    }
+    var phText by remember(medicionInicial?.id) {
+        mutableStateOf(medicionInicial?.ph?.toString().orEmpty())
+    }
+    var tempText by remember(medicionInicial?.id) {
+        mutableStateOf(medicionInicial?.temperatura?.toString().orEmpty())
+    }
+    var turbidezText by remember(medicionInicial?.id) {
+        mutableStateOf(medicionInicial?.turbidez?.toString().orEmpty())
+    }
+    var fechaTexto by remember(medicionInicial?.id) {
+        mutableStateOf(medicionInicial?.fecha.orEmpty())
+    }
     var mensaje by remember { mutableStateOf("") }
-    var mostrarErrores by remember { mutableStateOf(false) }
+    var mostrarErrores by remember(medicionInicial?.id) { mutableStateOf(false) }
+    LaunchedEffect(medicionInicial?.id) {
+        if (medicionInicial != null) mensaje = ""
+    }
     val validacion = validarMedicion(nivelCloro, phText, tempText, turbidezText)
-    val puntoSeleccionado = puntos.firstOrNull { it.codigo == codigoSeleccionado }
+    val puntoSeleccionado = medicionInicial?.let {
+        PuntoControl(
+            granja = it.granja,
+            galpon = it.galpon,
+            codigo = it.codigoPunto,
+            ubicacion = it.ubicacion,
+            tipo = it.tipoPunto,
+            nombre = it.punto
+        )
+    } ?: puntos.firstOrNull { it.codigo == codigoSeleccionado }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -185,11 +230,14 @@ fun FormularioMedicion(
                 .animateContentSize()
                 .padding(16.dp)
         ) {
-            Text("Registrar Medición del Punto", style = MaterialTheme.typography.titleLarge)
+            Text(
+                if (medicionInicial == null) "Registrar Medición del Punto" else "Editar medición",
+                style = MaterialTheme.typography.titleLarge
+            )
             Box {
                 OutlinedButton(
                     onClick = { menuPuntosAbierto = true },
-                    enabled = puntos.isNotEmpty(),
+                    enabled = puntos.isNotEmpty() && medicionInicial == null,
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
                         if (mostrarErrores && puntoSeleccionado == null) {
@@ -252,6 +300,23 @@ fun FormularioMedicion(
                     "${puntoSeleccionado.ubicacion} · ${puntoSeleccionado.tipo}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (medicionInicial != null) {
+                OutlinedTextField(
+                    value = fechaTexto,
+                    onValueChange = {
+                        fechaTexto = it
+                        mensaje = ""
+                    },
+                    label = { Text("Fecha (dd/MM/yyyy HH:mm)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    isError = mostrarErrores && fechaTexto.isBlank(),
+                    supportingText = {
+                        if (mostrarErrores && fechaTexto.isBlank()) {
+                            Text("La fecha es obligatoria.")
+                        }
+                    }
                 )
             }
             OutlinedTextField(
@@ -336,13 +401,24 @@ fun FormularioMedicion(
                 onClick = {
                     mostrarErrores = true
                     val cloroValido = validacion.cloro
-                    if (validacion.esValido && puntoSeleccionado != null && cloroValido != null) {
-                        val fecha = SimpleDateFormat(
-                            "dd/MM/yyyy HH:mm",
-                            Locale.getDefault()
-                        ).format(Date())
+                    val fechaValida = medicionInicial == null || fechaTexto.isNotBlank()
+                    if (
+                        validacion.esValido &&
+                        puntoSeleccionado != null &&
+                        cloroValido != null &&
+                        fechaValida
+                    ) {
+                        val fecha = if (medicionInicial != null) {
+                            fechaTexto
+                        } else {
+                            SimpleDateFormat(
+                                "dd/MM/yyyy HH:mm",
+                                Locale.getDefault()
+                            ).format(Date())
+                        }
                         alGuardar(
                             Medicion(
+                                id = medicionInicial?.id ?: 0,
                                 granja = puntoSeleccionado.granja,
                                 galpon = puntoSeleccionado.galpon,
                                 codigoPunto = puntoSeleccionado.codigo,
@@ -360,14 +436,27 @@ fun FormularioMedicion(
                             phText = ""
                             tempText = ""
                             turbidezText = ""
+                            fechaTexto = ""
                             mostrarErrores = false
-                            mensaje = "Medición registrada exitosamente."
+                            mensaje = if (medicionInicial == null) {
+                                "Medición registrada exitosamente."
+                            } else {
+                                "Medición actualizada exitosamente."
+                            }
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Guardar Medición")
+                Text(if (medicionInicial == null) "Guardar Medición" else "Actualizar medición")
+            }
+            if (medicionInicial != null) {
+                OutlinedButton(
+                    onClick = alCancelarEdicion,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Cancelar edición")
+                }
             }
             AnimatedVisibility(visible = mensaje.isNotBlank()) {
                 Text(mensaje, color = MaterialTheme.colorScheme.primary)

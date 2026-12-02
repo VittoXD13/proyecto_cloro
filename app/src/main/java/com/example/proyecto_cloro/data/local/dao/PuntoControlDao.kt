@@ -17,4 +17,7 @@ interface PuntoControlDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarDesdeApi(puntos: List<PuntoControlEntity>)
+
+    @Query("DELETE FROM puntos_control WHERE id = :id")
+    suspend fun eliminarPorId(id: Int)
 }

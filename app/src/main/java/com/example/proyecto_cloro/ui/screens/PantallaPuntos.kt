@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +29,8 @@ fun PantallaPuntos(
     puntos: List<PuntoControl>,
     granjasPermitidas: Set<String>,
     puedeEditar: Boolean,
-    alAgregar: (PuntoControl, (Boolean) -> Unit) -> Unit
+    alGuardar: (PuntoControl, (Boolean) -> Unit) -> Unit,
+    alEliminar: (PuntoControl, (Boolean) -> Unit) -> Unit
 ) {
     var granja by remember(granjasPermitidas) {
         mutableStateOf(granjasPermitidas.firstOrNull().orEmpty())
@@ -39,6 +42,8 @@ fun PantallaPuntos(
     var nombre by remember { mutableStateOf("") }
     var mostrarErrores by remember { mutableStateOf(false) }
     var mensaje by remember { mutableStateOf("") }
+    var puntoEditando by remember { mutableStateOf<PuntoControl?>(null) }
+    var puntoAEliminar by remember { mutableStateOf<PuntoControl?>(null) }
     val errores = mapOf(
         "granja" to when {
             granja.isBlank() -> "Ingresa la granja."
@@ -105,8 +110,9 @@ fun PantallaPuntos(
                     onClick = {
                         mostrarErrores = true
                         if (errores.values.all { it == null }) {
-                            alAgregar(
+                            alGuardar(
                                 PuntoControl(
+                                    id = puntoEditando?.id ?: 0,
                                     granja = granja.trim(),
                                     galpon = galpon.trim(),
                                     codigo = codigo.trim(),
@@ -116,11 +122,16 @@ fun PantallaPuntos(
                                 )
                             ) { agregado ->
                                 mensaje = if (agregado) {
-                                    "Punto agregado al catálogo."
+                                    if (puntoEditando == null) {
+                                        "Punto agregado al catálogo."
+                                    } else {
+                                        "Punto actualizado."
+                                    }
                                 } else {
-                                    "No se pudo agregar: el código ya existe."
+                                    "No se pudo guardar. Revisa el código, la conexión y si el punto ya tiene mediciones."
                                 }
                                 if (agregado) {
+                                    puntoEditando = null
                                     galpon = ""
                                     codigo = ""
                                     ubicacion = ""
@@ -133,7 +144,24 @@ fun PantallaPuntos(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Agregar punto")
+                    Text(if (puntoEditando == null) "Agregar punto" else "Guardar cambios")
+                }
+                if (puntoEditando != null) {
+                    TextButton(
+                        onClick = {
+                            puntoEditando = null
+                            galpon = ""
+                            codigo = ""
+                            ubicacion = ""
+                            tipo = ""
+                            nombre = ""
+                            mensaje = ""
+                            mostrarErrores = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Cancelar edición")
+                    }
                 }
             }
         }
@@ -155,10 +183,64 @@ fun PantallaPuntos(
                             punto.ubicacion,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (puedeEditar) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        puntoEditando = punto
+                                        granja = punto.granja
+                                        galpon = punto.galpon
+                                        codigo = punto.codigo
+                                        ubicacion = punto.ubicacion
+                                        tipo = punto.tipo
+                                        nombre = punto.nombre
+                                        mensaje = ""
+                                        mostrarErrores = false
+                                    }
+                                ) {
+                                    Text("Editar")
+                                }
+                                TextButton(onClick = { puntoAEliminar = punto }) {
+                                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    puntoAEliminar?.let { punto ->
+        AlertDialog(
+            onDismissRequest = { puntoAEliminar = null },
+            title = { Text("Eliminar punto") },
+            text = { Text("¿Eliminar ${punto.codigo}? No se puede borrar si ya tiene mediciones.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        alEliminar(punto) { eliminado ->
+                            mensaje = if (eliminado) {
+                                "Punto eliminado."
+                            } else {
+                                "No se pudo eliminar el punto."
+                            }
+                            if (eliminado && puntoEditando?.id == punto.id) {
+                                puntoEditando = null
+                            }
+                            puntoAEliminar = null
+                        }
+                    }
+                ) {
+                    Text("Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { puntoAEliminar = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 

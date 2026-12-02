@@ -45,6 +45,14 @@ data class MedicionRequest(
     val fecha: String
 )
 
+data class ActualizarMedicionRequest(
+    val cloro: Double,
+    val ph: Double?,
+    val temperatura: Double?,
+    val turbidez: Double?,
+    val fecha: String
+)
+
 data class AccionCorrectivaRequest(
     val medicionId: Int,
     val descripcion: String,

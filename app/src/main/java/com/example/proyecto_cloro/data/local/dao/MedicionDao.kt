@@ -22,6 +22,9 @@ interface MedicionDao {
     @Query("SELECT COUNT(*) FROM mediciones")
     suspend fun contar(): Int
 
+    @Query("DELETE FROM mediciones WHERE id = :id")
+    suspend fun eliminarPorId(id: Int)
+
     @Query("DELETE FROM mediciones")
     suspend fun eliminarTodas()
 
