@@ -21,6 +21,8 @@ Para probar desde un dispositivo fisico, compila con la IP local del equipo que 
 
 Reemplaza `192.168.1.10` por la IP del equipo. Asegurate de que ambos dispositivos esten en la misma red y que el firewall permita el puerto 8080.
 
+Los builds debug permiten HTTP para desarrollo local. Los builds release bloquean HTTP: configura `API_BASE_URL` con una URL HTTPS y despliega el backend detras de TLS. La app conserva el JWT solo en memoria y lo envia como `Authorization: Bearer`; al cerrar sesion lo elimina.
+
 ## Arquitectura del backend
 
 El backend se organiza por capas en `..\demo\Backend_cloro\src\main\kotlin\com\cloro\backendcloro`:
@@ -29,7 +31,7 @@ El backend se organiza por capas en `..\demo\Backend_cloro\src\main\kotlin\com\c
 - `api/dto`, `api/mapper`, `api/error` y `api/security`: contratos HTTP, conversion de respuestas, errores y validacion del token.
 - `application`: casos de uso, reglas de negocio, autorizacion por rol/granja y errores de aplicacion.
 - `infrastructure/persistence`: entidades JPA, repositorios Spring Data y datos de demostracion.
-- `infrastructure/security`: almacenamiento en memoria de las sesiones, intercambiable detras de una interfaz de aplicacion.
+- `infrastructure/security`: emision y validacion de JWT firmados en el backend.
 
 Los controladores traducen HTTP a comandos y delegan la logica en servicios; estos encapsulan las operaciones transaccionales y usan repositorios. Las rutas `/api/v1` y los formatos JSON existentes se mantienen para no romper la app Android.
 
