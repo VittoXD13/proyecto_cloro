@@ -20,4 +20,7 @@ interface PuntoControlDao {
 
     @Query("DELETE FROM puntos_control WHERE id = :id")
     suspend fun eliminarPorId(id: Int)
+
+    @Query("DELETE FROM puntos_control")
+    suspend fun eliminarTodos()
 }

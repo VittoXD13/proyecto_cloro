@@ -22,6 +22,9 @@ interface AccionCorrectivaDao {
     @Query("DELETE FROM acciones_correctivas WHERE medicionId = :medicionId")
     suspend fun eliminarPorMedicionId(medicionId: Int)
 
+    @Query("DELETE FROM acciones_correctivas")
+    suspend fun eliminarTodas()
+
     @Query(
         """
         UPDATE acciones_correctivas

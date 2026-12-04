@@ -1,5 +1,6 @@
 package com.example.proyecto_cloro.data.repository
 
+import androidx.room.withTransaction
 import com.example.proyecto_cloro.data.local.BaseDatosCloro
 import com.example.proyecto_cloro.data.local.entity.AccionCorrectivaEntity
 import com.example.proyecto_cloro.data.local.entity.MedicionEntity
@@ -19,7 +20,7 @@ import com.example.proyecto_cloro.domain.model.PuntoControl
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-class MedicionRepository(database: BaseDatosCloro) {
+class MedicionRepository(private val database: BaseDatosCloro) {
     private val api = CloroApiClient.api
     private val medicionesDao = database.medicionDao()
     private val puntosDao = database.puntoControlDao()
@@ -41,14 +42,13 @@ class MedicionRepository(database: BaseDatosCloro) {
         val puntosRemotos = api.obtenerPuntos()
         val medicionesRemotas = api.obtenerMediciones()
         val accionesRemotas = api.obtenerAcciones()
-        if (puntosRemotos.isNotEmpty()) {
-            puntosDao.guardarDesdeApi(puntosRemotos.map { it.toEntity() })
-        }
-        if (medicionesRemotas.isNotEmpty()) {
-            medicionesDao.guardarDesdeApi(medicionesRemotas.map { it.toEntity() })
-        }
-        if (accionesRemotas.isNotEmpty()) {
+        database.withTransaction {
+            accionesDao.eliminarTodas()
+            medicionesDao.eliminarTodas()
+            puntosDao.eliminarTodos()
             accionesDao.guardarDesdeApi(accionesRemotas.map { it.toEntity() })
+            medicionesDao.guardarDesdeApi(medicionesRemotas.map { it.toEntity() })
+            puntosDao.guardarDesdeApi(puntosRemotos.map { it.toEntity() })
         }
         return medicionesRemotas
     }
